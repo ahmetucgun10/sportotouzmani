@@ -13,6 +13,11 @@ export const matchAnalyses = pgTable("match_analyses", {
   awayTeamData: jsonb("away_team_data"),
   headToHead: jsonb("head_to_head"),
   surpriseData: jsonb("surprise_data"),
+  predictionData: jsonb("prediction_data"),
+  actualResult: jsonb("actual_result"),
+  evaluation: jsonb("evaluation"),
+  verifiedAt: timestamp("verified_at"),
+  appVersion: varchar("app_version", { length: 20 }),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });

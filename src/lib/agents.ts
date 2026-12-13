@@ -23,6 +23,8 @@ import {
   SearchResult,
 } from "./tavily";
 import { analyzeWithAI, analyzeJSON } from "./openai";
+import type { StructuredPrediction } from "./accuracy";
+import { searchWeb as searchWebRaw } from "./tavily";
 import { getOpenAIApiKey, getTavilyApiKey } from "./env";
 
 /**
@@ -83,6 +85,20 @@ export interface MatchContext {
   latestAway?: string;
   matchDayPulse?: string;
   surpriseHunter?: string;
+  leagueContext?: string; // v2: Lig Bağlamı & Taban Oran Ajanı
+  trackRecord?: string; // v2: Geçmiş Sicil Ajanı
+}
+
+/** v2: Piyasa Uzlaşı & Kalibrasyon Ajanı çıktısı */
+export interface CalibratedDecision {
+  commander: { home: number; draw: number; away: number } | null;
+  market: { home: number; draw: number; away: number } | null;
+  blended: { home: number; draw: number; away: number };
+  pick: "1" | "X" | "2";
+  pickLabel: string;
+  confidence: number;
+  agreesWithCommander: boolean;
+  note: string;
 }
 
 /** Sürpriz Karar Ajanı'nın yapılandırılmış çıktısı. */
@@ -105,6 +121,8 @@ export interface MatchAnalysisResult {
   headToHead: string;
   finalPrediction: string;
   surpriseVerdict?: SurpriseVerdict | null;
+  calibratedDecision?: CalibratedDecision | null;
+  structuredPrediction?: StructuredPrediction | null;
   logs: AgentLog[];
 }
 
@@ -659,6 +677,149 @@ Kurallar:
 }
 
 // =====================================================
+// v2. İSABET KATMANI AJANLARI
+// =====================================================
+
+/** 🧮 Lig Bağlamı & Taban Oran Ajanı: ligin bu sezonki 1/X/2 dağılımı, gol ortalaması, puan tablosu. */
+export function runLeagueContextAgent(
+  homeTeam: string,
+  awayTeam: string,
+  league: string | undefined,
+  onLog: LogCallback
+) {
+  const lg = league && league !== "Diğer" ? league : `${homeTeam} ligi`;
+  return runAgent({
+    agentName: "Lig Bağlamı & Taban Oran Ajanı",
+    agentEmoji: "🧮",
+    runningStep: `${lg} sezon taban oranları (ev/beraberlik/deplasman %, gol ortalaması) ve puan tablosu inceleniyor...`,
+    doneStep: `Lig bağlamı & taban oranlar hazır`,
+    search: () =>
+      searchWebRaw(
+        `${lg} ${new Date().getFullYear()} season statistics home win % draw % away win % goals per game standings table ${homeTeam} ${awayTeam}`,
+        { maxResults: 7, topic: "general", searchDepth: "advanced", days: 30 }
+      ),
+    systemPrompt: BASE_PERSONA,
+    buildUserPrompt: (results, answer) =>
+      `Bu sezon ${lg} için TABAN ORANLARI çıkar ve maça uygula:\n1) Ligde ev sahibi galibiyeti / beraberlik / deplasman galibiyeti yüzdeleri (yoksa son sezon) ve maç başı gol ortalaması, 2.5 üst yüzdesi\n2) ${homeTeam} ve ${awayTeam} puan tablosunda kaçıncı, aradaki puan/averaj farkı\n3) Bu iki takımın sıralamasına göre bu tip eşleşmelerde (ör. üst sıra vs alt sıra) tipik sonuç dağılımı\nSonunda tek satır yaz: "Taban Oran: 1 %XX / X %XX / 2 %XX"\n\n${sourcesToText(results, answer)}`,
+    onLog,
+  });
+}
+
+function normTriple(t: unknown): { home: number; draw: number; away: number } | null {
+  if (!t || typeof t !== "object") return null;
+  const o = t as Record<string, unknown>;
+  const h = Number(o.home), d = Number(o.draw), a = Number(o.away);
+  if (![h, d, a].every((n) => isFinite(n) && n >= 0)) return null;
+  const sum = h + d + a;
+  if (sum <= 0) return null;
+  return { home: (h / sum) * 100, draw: (d / sum) * 100, away: (a / sum) * 100 };
+}
+
+/**
+ * ⚖️ Piyasa Uzlaşı & Kalibrasyon Ajanı
+ * Tahmin Komutanı olasılıklarını, marjı temizlenmiş piyasa olasılıkları ve lig taban oranıyla
+ * harmanlar (piyasa en iyi tek tahmin kaynağıdır; tek başına modelden daha isabetlidir).
+ * Aynı çağrıda tahmini ölçülebilir hale getirir (isabet takibi için).
+ */
+export async function runMarketConsensusAgent(
+  homeTeam: string,
+  awayTeam: string,
+  finalPrediction: string,
+  ctx: MatchContext,
+  onLog: LogCallback
+): Promise<{ decision: CalibratedDecision; structured: StructuredPrediction } | null> {
+  const agentName = "Piyasa Uzlaşı & Kalibrasyon Ajanı";
+  const agentEmoji = "⚖️";
+  onLog({ agentName, agentEmoji, step: "Model, piyasa ve lig taban oranı harmanlanıyor...", content: "", sources: [], status: "running", timestamp: new Date().toISOString() });
+  try {
+    const raw = await analyzeJSON<Record<string, unknown>>(
+      "Sen bir olasılık kalibrasyon uzmanısın. Metinlerden sayıları aynen çıkarırsın, uydurmazsın. Bulamadığın alanı null bırakırsın. Yalnızca geçerli JSON.",
+      `${homeTeam} (Ev) vs ${awayTeam} (Dep)
+
+═══ TAHMİN KOMUTANI ═══
+${condense(finalPrediction, 2200)}
+
+═══ PİYASA ORANLARI AJANI ═══
+${condense(ctx.odds, 1200)}
+
+═══ LİG TABAN ORANI ═══
+${condense(ctx.leagueContext || "", 600)}
+
+Şema:
+{"commander":{"home":n,"draw":n,"away":n}|null  (Komutanın MS yüzdeleri),
+ "market":{"home":n,"draw":n,"away":n}|null  (piyasa 1/X/2 ORANLARINDAN ima edilen olasılık: 1/oran, marjı temizlenmiş, %; oran yoksa null),
+ "base":{"home":n,"draw":n,"away":n}|null  (lig taban oranı %),
+ "pick":"1"|"X"|"2"|null, "score":"E-D"|null, "over25":bool|null, "btts":bool|null, "safePick":string|null}`,
+      { maxTokens: 500, temperature: 0 }
+    );
+    const commander = normTriple(raw.commander);
+    const market = normTriple(raw.market);
+    const base = normTriple(raw.base) ?? { home: 45, draw: 27, away: 28 };
+    if (!commander && !market) throw new Error("Olasılık bulunamadı");
+    // Ağırlıklar: piyasa varsa %50 piyasa + %40 model + %10 taban; yoksa %85 model + %15 taban
+    const parts: [ { home: number; draw: number; away: number }, number ][] = market
+      ? commander
+        ? [[market, 0.5], [commander, 0.4], [base, 0.1]]
+        : [[market, 0.85], [base, 0.15]]
+      : [[commander!, 0.85], [base, 0.15]];
+    const blend = { home: 0, draw: 0, away: 0 };
+    for (const [t, w] of parts) {
+      blend.home += t.home * w; blend.draw += t.draw * w; blend.away += t.away * w;
+    }
+    // Beraberlik düzeltmesi: iki taraf çok yakınsa (fark < 8 puan) X'i taban oranına doğru yükselt
+    if (Math.abs(blend.home - blend.away) < 8 && blend.draw < base.draw + 3) {
+      const add = Math.min(4, base.draw + 3 - blend.draw);
+      blend.draw += add; blend.home -= add / 2; blend.away -= add / 2;
+    }
+    const r1 = (n: number) => Math.round(n * 10) / 10;
+    const blended = { home: r1(blend.home), draw: r1(blend.draw), away: r1(blend.away) };
+    const entries: ["1" | "X" | "2", number][] = [["1", blended.home], ["X", blended.draw], ["2", blended.away]];
+    entries.sort((a, b) => b[1] - a[1]);
+    const pick = entries[0][0];
+    const label = pick === "1" ? `${homeTeam} Kazanır` : pick === "2" ? `${awayTeam} Kazanır` : "Beraberlik";
+    const cmdPick = (["1", "X", "2"] as const).includes(raw.pick as "1") ? (raw.pick as "1" | "X" | "2") : null;
+    const agrees = cmdPick === pick;
+    const decision: CalibratedDecision = {
+      commander,
+      market,
+      blended,
+      pick,
+      pickLabel: label,
+      confidence: Math.round(entries[0][1]),
+      agreesWithCommander: agrees,
+      note: market
+        ? agrees
+          ? "Model ve piyasa aynı sonucu işaret ediyor — karar güçlü."
+          : "Model ile piyasa ayrıştı; piyasa ağırlıklı harman farklı sonucu öne çıkarıyor. Dikkatli olun."
+        : "Piyasa oranı bulunamadı; model + lig taban oranı ile kalibre edildi.",
+    };
+    const ms = (v: unknown) => { const m = String(v ?? "").match(/(\d+)\s*[-:–]\s*(\d+)/); return m ? `${+m[1]}-${+m[2]}` : null; };
+    const structured: StructuredPrediction = {
+      pick: cmdPick,
+      probs: commander,
+      score: ms(raw.score),
+      over25: typeof raw.over25 === "boolean" ? raw.over25 : null,
+      btts: typeof raw.btts === "boolean" ? raw.btts : null,
+      safePick: raw.safePick ? String(raw.safePick).slice(0, 120) : null,
+    };
+    onLog({
+      agentName,
+      agentEmoji,
+      step: `Kalibre karar: ${label} (%${decision.confidence})${agrees ? " — Komutanla uyumlu" : " — Komutandan farklı!"}`,
+      content: `Komutan: ${commander ? `1 %${r1(commander.home)} / X %${r1(commander.draw)} / 2 %${r1(commander.away)}` : "—"}\nPiyasa: ${market ? `1 %${r1(market.home)} / X %${r1(market.draw)} / 2 %${r1(market.away)}` : "—"}\nHarman: 1 %${blended.home} / X %${blended.draw} / 2 %${blended.away}\n${decision.note}`,
+      sources: [],
+      status: "done",
+      timestamp: new Date().toISOString(),
+    });
+    return { decision, structured };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    onLog({ agentName, agentEmoji, step: `Kalibrasyon yapılamadı (ana tahmin etkilenmedi): ${msg}`, content: "", sources: [], status: "error", timestamp: new Date().toISOString() });
+    return null;
+  }
+}
+
+// =====================================================
 // 3. ACCURACY VERIFICATION & CALIBRATION COMMITTEE
 //    (Kantitatif Poisson Modelcisi + Şeytanın Avukatı + Ensemble Komutan)
 // =====================================================
@@ -992,7 +1153,8 @@ export async function runFullMatchAnalysis(
   awayTeam: string,
   league: string | undefined,
   onLog: LogCallback,
-  matchDate?: string
+  matchDate?: string,
+  options: { trackRecord?: string | null } = {}
 ): Promise<MatchAnalysisResult> {
   const allLogs: AgentLog[] = [];
   const logCollector: LogCallback = (log) => {
@@ -1006,7 +1168,7 @@ export async function runFullMatchAnalysis(
     agentName: "Orkestrasyon Ajanı",
     agentEmoji: "🤖",
     step: `3 Katmanlı Doğruluk Motoru başlatıldı! ${homeTeam} vs ${awayTeam} için 18 uzman ajan devrede...`,
-    content: `🌐 CANLI ENSEMBLE MODU — 3 Katmanlı Doğruluk & Kalibrasyon Mimarisi (OpenAI + Tavily)\n\n1️⃣ Katman — Takım & İleri İstatistik Ajanları (x2 Takım):\n• 📈 xG & İleri İstatistik (Gol beklentisi & şans analizi)\n• 🏥 Sakatlık & Ceza (As kadro etki skoru)\n• 📊 Form & Rakip Zorluk Derecesi\n• 👔 Teknik Direktör & Taktik Sistem\n• ⭐ Yıldız Oyuncu Formu\n• 🔁 Kadro Derinliği & Hamle Gücü\n• 📰 Son Dakika Haberler | 📱 Psikolojik Baskı | 💬 Uzman Notu\n\n2️⃣ Katman — Maç Dinamikleri & Keskin Piyasa Ajanları:\n• 🏟️ İç Saha / Deplasman Split Uzmanı\n• ⏱️ Fikstür Yorgunluğu & Rotasyon Riski\n• 🧩 Muhtemel 11 & Duran Top Eşleşmesi\n• 📉 Keskin Oran & Piyasa Hareketleri\n• 🔥 Motivasyon & Puan İhtiyacı | ⚔️ H2H | 🌦️ Zemin | 🟨 Hakem\n\n3️⃣ Katman — Çapraz Doğrulama & Olasılık Kalibrasyon Komitesi:\n• 📐 Kantitatif & Poisson Gol Modelcisi\n• ⚖️ Şeytanın Avukatı & Tuzak Denetçisi\n• 🎯 Tahmin Komutanı (Ağırlıklı Ensemble Karar Merkezi)\n\n➕ Ek Katman — Güncel Gelişme & Sürpriz Ajanları:\n• 🛰️ Canlı Gelişme Takipçisi (x2 Takım, son 48 saat)\n• 📡 Maç Günü Nabız Ajanı (kadro, oran kayması)\n• ⚡ Sürpriz Avcısı | 🎲 Sürpriz Karar Ajanı`,
+    content: `🌐 CANLI ENSEMBLE MODU — 3 Katmanlı Doğruluk & Kalibrasyon Mimarisi (OpenAI + Tavily)\n\n1️⃣ Katman — Takım & İleri İstatistik Ajanları (x2 Takım):\n• 📈 xG & İleri İstatistik (Gol beklentisi & şans analizi)\n• 🏥 Sakatlık & Ceza (As kadro etki skoru)\n• 📊 Form & Rakip Zorluk Derecesi\n• 👔 Teknik Direktör & Taktik Sistem\n• ⭐ Yıldız Oyuncu Formu\n• 🔁 Kadro Derinliği & Hamle Gücü\n• 📰 Son Dakika Haberler | 📱 Psikolojik Baskı | 💬 Uzman Notu\n\n2️⃣ Katman — Maç Dinamikleri & Keskin Piyasa Ajanları:\n• 🏟️ İç Saha / Deplasman Split Uzmanı\n• ⏱️ Fikstür Yorgunluğu & Rotasyon Riski\n• 🧩 Muhtemel 11 & Duran Top Eşleşmesi\n• 📉 Keskin Oran & Piyasa Hareketleri\n• 🔥 Motivasyon & Puan İhtiyacı | ⚔️ H2H | 🌦️ Zemin | 🟨 Hakem\n\n3️⃣ Katman — Çapraz Doğrulama & Olasılık Kalibrasyon Komitesi:\n• 📐 Kantitatif & Poisson Gol Modelcisi\n• ⚖️ Şeytanın Avukatı & Tuzak Denetçisi\n• 🎯 Tahmin Komutanı (Ağırlıklı Ensemble Karar Merkezi)\n\n➕ Ek Katman — Güncel Gelişme & Sürpriz Ajanları:\n• 🛰️ Canlı Gelişme Takipçisi (x2 Takım, son 48 saat)\n• 📡 Maç Günü Nabız Ajanı (kadro, oran kayması)\n• ⚡ Sürpriz Avcısı | 🎲 Sürpriz Karar Ajanı\n\n🆕 v2 İsabet Katmanı:\n• 🧮 Lig Bağlamı & Taban Oran Ajanı\n• 🗂️ Geçmiş Sicil Ajanı (sistemin kendi isabet geçmişi)\n• ⚖️ Piyasa Uzlaşı & Kalibrasyon Ajanı (model + piyasa harmanı)\n• ✅ Sonuç Doğrulama Ajanı (maç sonrası isabet takibi)`,
     sources: [],
     status: "done",
     timestamp: new Date().toISOString(),
@@ -1043,6 +1205,7 @@ export async function runFullMatchAnalysis(
     hLatest,
     aLatest,
     matchDayPulse,
+    leagueCtx,
   ] = await runWithConcurrency(
     [
       () => runInjuryAgent(homeTeam, logCollector),
@@ -1075,6 +1238,8 @@ export async function runFullMatchAnalysis(
       () => runLatestDevelopmentsAgent(homeTeam, league, logCollector),
       () => runLatestDevelopmentsAgent(awayTeam, league, logCollector),
       () => runMatchDayPulseAgent(homeTeam, awayTeam, matchDate, logCollector),
+      // v2: Lig bağlamı & taban oranlar
+      () => runLeagueContextAgent(homeTeam, awayTeam, league, logCollector),
     ],
     6
   );
@@ -1082,7 +1247,7 @@ export async function runFullMatchAnalysis(
   // Ajanların çoğu veri alamadıysa (ör. geçersiz API anahtarı) uydurma bir tahmin üretme; açık hata ver.
   const stageOne = [hInjury, aInjury, hForm, aForm, hXg, aXg, hNews, aNews, hComments, aComments, hTactics, aTactics,
     hStar, aStar, hTransfer, aTransfer, hSocial, aSocial, homeAwaySplit, fixtureFatigue, lineupMatchup, h2h, odds,
-    weather, motivation, referee, hLatest, aLatest, matchDayPulse];
+    weather, motivation, referee, hLatest, aLatest, matchDayPulse, leagueCtx];
   const failed = stageOne.filter((r) => r.content.startsWith("Veri alınamadı:"));
   if (failed.length > stageOne.length / 2) {
     const reason = failed[0].content.replace(/^Veri alınamadı:\s*/, "").slice(0, 300);
@@ -1134,9 +1299,29 @@ export async function runFullMatchAnalysis(
     latestHome: hLatest.content,
     latestAway: aLatest.content,
     matchDayPulse: matchDayPulse.content,
+    leagueContext: leagueCtx.content,
+    trackRecord: options.trackRecord || undefined,
   };
 
-  const dossier = buildCompactDossier(homeTeamAnalysis, awayTeamAnalysis, baseContext);
+  // v2: Geçmiş Sicil Ajanı — sistemin kendi isabet geçmişini kalibrasyon notu olarak ekler
+  if (options.trackRecord) {
+    logCollector({
+      agentName: "Geçmiş Sicil Ajanı",
+      agentEmoji: "🗂️",
+      step: "Sistemin doğrulanmış geçmiş tahmin isabetleri kalibrasyon için eklendi",
+      content: options.trackRecord,
+      sources: [],
+      status: "done",
+      timestamp: new Date().toISOString(),
+    });
+  }
+
+  const dossier =
+    buildCompactDossier(homeTeamAnalysis, awayTeamAnalysis, baseContext) +
+    `\n\n[LİG BAĞLAMI & TABAN ORANLAR]\n${condense(leagueCtx.content, 500)}` +
+    (options.trackRecord
+      ? `\n\n[SİSTEMİN GEÇMİŞ SİCİLİ — aşırı güveni/sistematik hataları düzelt]\n${condense(options.trackRecord, 600)}`
+      : "");
 
   // STAGE 2: Run Quantitative Poisson Model & Devil's Advocate in parallel!
   const [quantModel, devilsAdvocate, surpriseHunter] = await Promise.all([
@@ -1172,6 +1357,25 @@ export async function runFullMatchAnalysis(
     logCollector
   );
 
+  // STAGE 5 (v2): Piyasa Uzlaşı & Kalibrasyon — hata verse bile ana tahmin etkilenmez.
+  const consensus = await runMarketConsensusAgent(
+    homeTeam,
+    awayTeam,
+    finalPrediction,
+    matchContext,
+    logCollector
+  );
+  const structuredPrediction: StructuredPrediction | null = consensus
+    ? {
+        ...consensus.structured,
+        calibratedPick: consensus.decision.pick,
+        calibratedProbs: consensus.decision.blended,
+        surprise: surpriseVerdict?.hasSurprise
+          ? { result: surpriseVerdict.surpriseResult || "", score: surpriseVerdict.surpriseScore }
+          : null,
+      }
+    : null;
+
   return {
     homeTeamAnalysis,
     awayTeamAnalysis,
@@ -1179,6 +1383,8 @@ export async function runFullMatchAnalysis(
     headToHead: h2h.content,
     finalPrediction,
     surpriseVerdict,
+    calibratedDecision: consensus?.decision ?? null,
+    structuredPrediction,
     logs: allLogs,
   };
 }

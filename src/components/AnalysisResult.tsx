@@ -319,6 +319,36 @@ function PredictionSection({
   );
 }
 
+/** v2: Piyasa Uzlaşı & Kalibrasyon kartı */
+function CalibratedCard({ d }: { d: NonNullable<AnalysisData["calibratedDecision"]> }) {
+  const row = (label: string, t: { home: number; draw: number; away: number } | null) =>
+    t ? (
+      <div className="flex justify-between text-xs text-slate-300">
+        <span className="text-slate-500">{label}</span>
+        <span>1 %{Math.round(t.home)} • X %{Math.round(t.draw)} • 2 %{Math.round(t.away)}</span>
+      </div>
+    ) : null;
+  return (
+    <div className={`rounded-2xl p-5 border ${d.agreesWithCommander ? "bg-teal-950/25 border-teal-500/40" : "bg-amber-950/25 border-amber-500/40"}`}>
+      <div className="flex items-center justify-between flex-wrap gap-3">
+        <div>
+          <div className="text-teal-300 text-xs font-semibold uppercase tracking-wide">⚖️ Kalibre Karar (Model + Piyasa + Lig Taban Oranı)</div>
+          <div className="text-white font-bold text-xl">{d.pickLabel} <span className="text-teal-300 text-base">%{d.confidence}</span></div>
+        </div>
+        <span className={`text-xs px-3 py-1 rounded-full ${d.agreesWithCommander ? "bg-emerald-500/20 text-emerald-300" : "bg-amber-500/20 text-amber-300"}`}>
+          {d.agreesWithCommander ? "Komutanla uyumlu" : "Komutandan farklı"}
+        </span>
+      </div>
+      <div className="mt-3 space-y-1">
+        {row("Tahmin Komutanı", d.commander)}
+        {row("Piyasa (oranlardan)", d.market)}
+        {row("Harman", d.blended)}
+      </div>
+      <p className="text-slate-400 text-xs mt-2">{d.note}</p>
+    </div>
+  );
+}
+
 /** Ek: Sürpriz Karar kartı — sürpriz varsa "Sürpriz sonucum", yoksa net sonuç. */
 function SurpriseVerdictCard({ verdict }: { verdict: NonNullable<AnalysisData["surpriseVerdict"]> }) {
   if (!verdict.hasSurprise) {
@@ -516,6 +546,10 @@ export default function AnalysisResult({
       </div>
 
       {/* Views */}
+      {view === "prediction" && result.calibratedDecision && (
+        <CalibratedCard d={result.calibratedDecision} />
+      )}
+
       {view === "prediction" && result.surpriseVerdict && (
         <SurpriseVerdictCard verdict={result.surpriseVerdict} />
       )}

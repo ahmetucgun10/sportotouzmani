@@ -55,6 +55,11 @@ CREATE TABLE IF NOT EXISTS match_analyses (
   updated_at timestamp NOT NULL DEFAULT now()
 );
 ALTER TABLE match_analyses ADD COLUMN IF NOT EXISTS surprise_data jsonb;
+ALTER TABLE match_analyses ADD COLUMN IF NOT EXISTS prediction_data jsonb;
+ALTER TABLE match_analyses ADD COLUMN IF NOT EXISTS actual_result jsonb;
+ALTER TABLE match_analyses ADD COLUMN IF NOT EXISTS evaluation jsonb;
+ALTER TABLE match_analyses ADD COLUMN IF NOT EXISTS verified_at timestamp;
+ALTER TABLE match_analyses ADD COLUMN IF NOT EXISTS app_version varchar(20);
 CREATE TABLE IF NOT EXISTS agent_logs (
   id serial PRIMARY KEY,
   analysis_id integer REFERENCES match_analyses(id) ON DELETE CASCADE,

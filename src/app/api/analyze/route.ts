@@ -3,6 +3,8 @@ import { db, ensureSchema, hasDatabase } from "@/db";
 import { matchAnalyses } from "@/db/schema";
 import { runFullMatchAnalysis, AgentLog } from "@/lib/agents";
 import { eq } from "drizzle-orm";
+import { loadTrackRecord } from "@/lib/trackRecord";
+import { APP_VERSION } from "@/lib/version";
 
 export const maxDuration = 300;
 export const dynamic = "force-dynamic";
@@ -33,6 +35,7 @@ export async function POST(req: NextRequest) {
             matchDate: matchDate || null,
             status: "running",
             agentLogs: [],
+            appVersion: APP_VERSION,
           })
           .returning();
         analysisId = analysis.id;
@@ -56,6 +59,8 @@ export async function POST(req: NextRequest) {
         sendEvent({ type: "init", analysisId, persisted: hasDatabase });
 
         try {
+          // v2: Geçmiş Sicil — doğrulanmış eski tahminlerden kalibrasyon notu (hata verirse atlanır)
+          const trackRecord = await loadTrackRecord().catch(() => null);
           const result = await runFullMatchAnalysis(
             homeTeam,
             awayTeam,
@@ -64,7 +69,8 @@ export async function POST(req: NextRequest) {
               allLogs.push(log);
               sendEvent({ type: "log", log });
             },
-            matchDate
+            matchDate,
+            { trackRecord }
           );
 
           // Update database with results (best-effort)
@@ -80,6 +86,7 @@ export async function POST(req: NextRequest) {
                   awayTeamData: result.awayTeamAnalysis,
                   headToHead: result.headToHead,
                   surpriseData: result.surpriseVerdict ?? null,
+                  predictionData: result.structuredPrediction ?? null,
                   updatedAt: new Date(),
                 })
                 .where(eq(matchAnalyses.id, analysisId));
@@ -99,6 +106,7 @@ export async function POST(req: NextRequest) {
               headToHead: result.headToHead,
               finalPrediction: result.finalPrediction,
               surpriseVerdict: result.surpriseVerdict ?? null,
+              calibratedDecision: result.calibratedDecision ?? null,
             },
           });
         } catch (error) {

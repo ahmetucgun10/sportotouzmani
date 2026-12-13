@@ -6,7 +6,9 @@ import AgentDashboard from "@/components/AgentDashboard";
 import AnalysisResult from "@/components/AnalysisResult";
 import HistoryPanel from "@/components/HistoryPanel";
 import SurpriseDiscovery from "@/components/SurpriseDiscovery";
-import { AgentLog, SurpriseVerdict } from "@/lib/agents";
+import AccuracyPanel from "@/components/AccuracyPanel";
+import { AgentLog, SurpriseVerdict, CalibratedDecision } from "@/lib/agents";
+import { APP_VERSION, APP_VERSION_NAME } from "@/lib/version";
 
 export interface TeamAnalysisData {
   teamName: string;
@@ -47,6 +49,7 @@ export interface AnalysisData {
   headToHead: string;
   finalPrediction: string;
   surpriseVerdict?: SurpriseVerdict | null;
+  calibratedDecision?: CalibratedDecision | null;
 }
 
 export default function HomePage() {
@@ -59,7 +62,7 @@ export default function HomePage() {
     awayTeam: string;
     league?: string;
   } | null>(null);
-  const [activeTab, setActiveTab] = useState<"analyze" | "discover" | "history">("analyze");
+  const [activeTab, setActiveTab] = useState<"analyze" | "discover" | "accuracy" | "history">("analyze");
   const [error, setError] = useState<string | null>(null);
   const [apiKeys, setApiKeys] = useState<{
     openai: boolean;
@@ -151,7 +154,7 @@ export default function HomePage() {
             </div>
             <div>
               <h1 className="text-white font-bold text-lg leading-none">SportAgent AI</h1>
-              <p className="text-slate-400 text-xs">Çoklu Ajan Spor Analiz Platformu</p>
+              <p className="text-slate-400 text-xs">Çoklu Ajan Spor Analiz Platformu • v{APP_VERSION} {APP_VERSION_NAME}</p>
             </div>
           </div>
           <nav className="flex gap-1 items-center">
@@ -176,6 +179,16 @@ export default function HomePage() {
               ⚡ Sürpriz Keşfi
             </button>
             <button
+              onClick={() => setActiveTab("accuracy")}
+              className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${
+                activeTab === "accuracy"
+                  ? "bg-emerald-600 text-white shadow-lg"
+                  : "text-slate-400 hover:text-white hover:bg-white/10"
+              }`}
+            >
+              📈 İsabet Oranı
+            </button>
+            <button
               onClick={() => setActiveTab("history")}
               className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${
                 activeTab === "history"
@@ -192,6 +205,8 @@ export default function HomePage() {
       <main className="max-w-7xl mx-auto px-4 py-6">
         {activeTab === "history" ? (
           <HistoryPanel />
+        ) : activeTab === "accuracy" ? (
+          <AccuracyPanel />
         ) : activeTab === "discover" ? (
           <SurpriseDiscovery
             disabled={isAnalyzing}
@@ -284,6 +299,10 @@ export default function HomePage() {
                     { emoji: "📡", name: "Maç Günü Nabzı", desc: "Kadro & Oran Kayması" },
                     { emoji: "⚡", name: "Sürpriz Avcısı", desc: "Ters Köşe Sinyalleri" },
                     { emoji: "🎲", name: "Sürpriz Karar", desc: "Sürpriz Var mı / Net mi" },
+                    { emoji: "🧮", name: "Lig Taban Oranı", desc: "1/X/2 Dağılımı & Tablo" },
+                    { emoji: "⚖️", name: "Piyasa Uzlaşı", desc: "Model + Piyasa Kalibrasyonu" },
+                    { emoji: "🗂️", name: "Geçmiş Sicil", desc: "Kendi Hatalarından Öğrenir" },
+                    { emoji: "✅", name: "Sonuç Doğrulama", desc: "Maç Sonrası İsabet Takibi" },
                   ].map((agent) => (
                     <div
                       key={agent.name}
