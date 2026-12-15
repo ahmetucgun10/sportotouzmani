@@ -7,6 +7,7 @@ import AnalysisResult from "@/components/AnalysisResult";
 import HistoryPanel from "@/components/HistoryPanel";
 import SurpriseDiscovery from "@/components/SurpriseDiscovery";
 import AccuracyPanel from "@/components/AccuracyPanel";
+import type { UpsetEngineResult } from "@/lib/upsetEngine";
 import { AgentLog, SurpriseVerdict, CalibratedDecision } from "@/lib/agents";
 import { APP_VERSION, APP_VERSION_NAME } from "@/lib/version";
 
@@ -50,6 +51,7 @@ export interface AnalysisData {
   finalPrediction: string;
   surpriseVerdict?: SurpriseVerdict | null;
   calibratedDecision?: CalibratedDecision | null;
+  upsetEngine?: UpsetEngineResult | null;
 }
 
 export default function HomePage() {

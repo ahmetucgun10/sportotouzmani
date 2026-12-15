@@ -1,3 +1,4 @@
+import { getUpsetWeights, saveUpsetPrediction } from "@/lib/upsetStore";
 import { NextRequest } from "next/server";
 import { db, ensureSchema, hasDatabase } from "@/db";
 import { matchAnalyses } from "@/db/schema";
@@ -61,6 +62,7 @@ export async function POST(req: NextRequest) {
         try {
           // v2: Geçmiş Sicil — doğrulanmış eski tahminlerden kalibrasyon notu (hata verirse atlanır)
           const trackRecord = await loadTrackRecord().catch(() => null);
+          const upsetWeights = await getUpsetWeights().catch(() => undefined);
           const result = await runFullMatchAnalysis(
             homeTeam,
             awayTeam,
@@ -70,8 +72,18 @@ export async function POST(req: NextRequest) {
               sendEvent({ type: "log", log });
             },
             matchDate,
-            { trackRecord }
+            { trackRecord, upsetWeights }
           );
+
+          // v3: Sürpriz Motoru tahminini isabet ölçümü / öğrenme için kaydet
+          if (result.upsetEngine) {
+            await saveUpsetPrediction(result.upsetEngine, {
+              league: league ?? null,
+              matchDate: matchDate ?? null,
+              source: "analysis",
+              analysisId: analysisId < 2147483647 ? analysisId : null,
+            });
+          }
 
           // Update database with results (best-effort)
           if (hasDatabase) {
@@ -107,6 +119,7 @@ export async function POST(req: NextRequest) {
               finalPrediction: result.finalPrediction,
               surpriseVerdict: result.surpriseVerdict ?? null,
               calibratedDecision: result.calibratedDecision ?? null,
+              upsetEngine: result.upsetEngine ?? null,
             },
           });
         } catch (error) {

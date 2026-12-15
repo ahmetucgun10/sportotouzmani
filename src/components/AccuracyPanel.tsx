@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import UpsetPerformance from "@/components/UpsetPerformance";
 
 interface MarketStat { key: string; label: string; hits: number; total: number; rate: number | null }
 interface MatchRow {
@@ -30,10 +31,12 @@ export default function AccuracyPanel() {
   const [rep, setRep] = useState<Report | null>(null);
   const [busy, setBusy] = useState(false);
   const [log, setLog] = useState<string[]>([]);
+  const [tick, setTick] = useState(0);
 
   const load = useCallback(async () => {
     const r = await fetch("/api/accuracy", { cache: "no-store" }).then((x) => x.json()).catch(() => ({ error: "Rapor alınamadı" }));
     setRep(r);
+    setTick((n) => n + 1);
   }, []);
 
   useEffect(() => {
@@ -149,6 +152,7 @@ export default function AccuracyPanel() {
           </table>
         </div>
       )}
+      <UpsetPerformance refreshKey={tick} />
     </div>
   );
 }

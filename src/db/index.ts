@@ -71,6 +71,27 @@ CREATE TABLE IF NOT EXISTS agent_logs (
   status varchar(50) DEFAULT 'running',
   created_at timestamp NOT NULL DEFAULT now()
 );
+CREATE TABLE IF NOT EXISTS upset_predictions (
+  id serial PRIMARY KEY,
+  home_team varchar(255) NOT NULL,
+  away_team varchar(255) NOT NULL,
+  league varchar(255),
+  match_date varchar(100),
+  source varchar(20) NOT NULL DEFAULT 'discovery',
+  analysis_id integer,
+  engine jsonb NOT NULL,
+  actual_result jsonb,
+  upset boolean,
+  verified_at timestamp,
+  app_version varchar(20),
+  created_at timestamp NOT NULL DEFAULT now(),
+  updated_at timestamp NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS app_settings (
+  key varchar(100) PRIMARY KEY,
+  value jsonb,
+  updated_at timestamp NOT NULL DEFAULT now()
+);
 `;
 
 let schemaReady: Promise<void> | null = null;

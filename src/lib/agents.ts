@@ -1,3 +1,5 @@
+import { runUpsetEngine, upsetEngineNote, type UpsetEngineResult } from "./upsetEngine";
+import type { Weights } from "./upsetMath";
 import {
   searchSportsNews,
   searchTeamInjuries,
@@ -123,6 +125,7 @@ export interface MatchAnalysisResult {
   surpriseVerdict?: SurpriseVerdict | null;
   calibratedDecision?: CalibratedDecision | null;
   structuredPrediction?: StructuredPrediction | null;
+  upsetEngine?: UpsetEngineResult | null;
   logs: AgentLog[];
 }
 
@@ -571,7 +574,8 @@ export async function runSurpriseVerdictAgent(
   awayTeam: string,
   finalPrediction: string,
   ctx: MatchContext,
-  onLog: LogCallback
+  onLog: LogCallback,
+  engineNote?: string
 ): Promise<SurpriseVerdict | null> {
   const agentName = "Sürpriz Karar Ajanı";
   const agentEmoji = "🎲";
@@ -604,8 +608,8 @@ ${condense(ctx.devilsAdvocate, 700)}
 
 ═══ SON DAKİKA ═══
 ${condense(ctx.matchDayPulse || "", 400)}
-
-Kurallar:
+${engineNote ? `\n═══ 🧨 SÜRPRİZ MOTORU (piyasa oranı + kanıtlı sinyaller, sayısal) ═══\n${engineNote}\n` : ""}
+Kurallar:${engineNote ? "\n- Sürpriz Motoru sayısal olarak hesaplanmıştır: surpriseProbability, motorun sürpriz olasılığından en fazla 10 puan sapabilir; motor alarmı YOK ise güçlü yeni kanıt olmadan hasSurprise=true deme." : ""}
 - mainResult ve mainScore, Tahmin Komutanı'nın "Ana Tahmin" ve "Tahmini Skor"u ile AYNI olmalı (ör. "${homeTeam} Kazanır", "2-1").
 - Sürpriz = ana tahminden FARKLI bir maç sonucu (veya ana tahmin favori galibiyetken beraberlik / diğer takım galibiyeti). Sadece skor farkı sürpriz sayılmaz.
 - hasSurprise=true YALNIZCA: sürpriz olasılığı >= %20 VE seviye ORTA veya YÜKSEK VE en az 2 somut kanıt varsa.
@@ -1154,7 +1158,7 @@ export async function runFullMatchAnalysis(
   league: string | undefined,
   onLog: LogCallback,
   matchDate?: string,
-  options: { trackRecord?: string | null } = {}
+  options: { trackRecord?: string | null; upsetWeights?: { weights: Weights; version: string } } = {}
 ): Promise<MatchAnalysisResult> {
   const allLogs: AgentLog[] = [];
   const logCollector: LogCallback = (log) => {
@@ -1348,13 +1352,45 @@ export async function runFullMatchAnalysis(
     logCollector
   );
 
-  // STAGE 4 (Ek): Sürpriz Karar Ajanı — hata verse bile ana tahmin etkilenmez.
+  // STAGE 4a (v3): 🧨 Sürpriz Motoru — piyasa oranı + kanıtlı sinyaller + öğrenilmiş ağırlıklar
+  let upsetEngine: UpsetEngineResult | null = null;
+  logCollector({ agentName: "Sürpriz Motoru", agentEmoji: "🧨", step: "Piyasanın favorisi kazanamaz mı? Oranlar ve sürpriz sinyalleri sayısallaştırılıyor...", content: "", sources: [], status: "running", timestamp: new Date().toISOString() });
+  try {
+    upsetEngine = await runUpsetEngine({
+      homeTeam,
+      awayTeam,
+      evidenceText:
+        condense(dossier, 4200) +
+        `\n\n[FİKSTÜR YORGUNLUĞU]\n${condense(fixtureFatigue.content, 700)}` +
+        `\n\n[MOTİVASYON]\n${condense(motivation.content, 700)}` +
+        `\n\n[SÜRPRİZ AVCISI]\n${condense(surpriseHunter.content, 900)}` +
+        `\n\n[SON DAKİKA]\n${condense(matchDayPulse.content, 500)}`,
+      oddsText: condense(odds.content, 900) + "\n\n" + condense(sourcesToText(odds.sources), 1800),
+      weights: options.upsetWeights?.weights,
+      weightsVersion: options.upsetWeights?.version,
+    });
+    logCollector({
+      agentName: "Sürpriz Motoru",
+      agentEmoji: "🧨",
+      step: `${upsetEngine.level === "YOK" ? "Sürpriz alarmı yok" : `Sürpriz alarmı: ${upsetEngine.level}`} — piyasa %${Math.round(upsetEngine.marketUpset * 100)} → motor %${Math.round(upsetEngine.upset * 100)} | Toto: ${upsetEngine.toto.column}`,
+      content: upsetEngineNote(upsetEngine),
+      sources: [],
+      status: "done",
+      timestamp: new Date().toISOString(),
+    });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    logCollector({ agentName: "Sürpriz Motoru", agentEmoji: "🧨", step: `Sürpriz Motoru çalışmadı (ana tahmin etkilenmedi): ${msg}`, content: "", sources: [], status: "error", timestamp: new Date().toISOString() });
+  }
+
+  // STAGE 4b (Ek): Sürpriz Karar Ajanı — hata verse bile ana tahmin etkilenmez.
   const surpriseVerdict = await runSurpriseVerdictAgent(
     homeTeam,
     awayTeam,
     finalPrediction,
     matchContext,
-    logCollector
+    logCollector,
+    upsetEngine ? upsetEngineNote(upsetEngine) : undefined
   );
 
   // STAGE 5 (v2): Piyasa Uzlaşı & Kalibrasyon — hata verse bile ana tahmin etkilenmez.
@@ -1385,6 +1421,7 @@ export async function runFullMatchAnalysis(
     surpriseVerdict,
     calibratedDecision: consensus?.decision ?? null,
     structuredPrediction,
+    upsetEngine,
     logs: allLogs,
   };
 }

@@ -3,13 +3,15 @@
  * Kullanıcı bir maç girmeden, yaklaşan fikstürü tarayıp sürpriz olabilecek maçları bulur.
  *  1) 🗓️ Fikstür Tarayıcı Ajanı — seçilen zaman aralığındaki maçları web'den çıkarır
  *  2) 📣 Sürpriz Radar Ajanı — lig genelindeki "upset / sürpriz" yorumlarını toplar
- *  3) 🔍 Sürpriz Puanlama Ajanı — her maçı hızlıca tarayıp 0-100 sürpriz puanı verir
- *  4) 🧭 Sürpriz Keşif Komutanı — sıralar ve listeyi sunar
+ *  3) 🧨 Sürpriz Motoru (v3) — her maç için oranlardan piyasa olasılığı + kanıtlı sinyallerle
+ *     düzeltilmiş "favori kazanamaz" olasılığı, alarm seviyesi ve Spor Toto kolon önerisi
+ *  4) 🧭 Sürpriz Keşif Komutanı — piyasaya göre en çok sapan (lift) maçları üste sıralar
  */
 import {
   searchUpcomingFixtures,
   searchLeagueUpsetTips,
   searchQuickMatchPreview,
+  searchBettingOdds,
   todayLabel,
   SearchResult,
 } from "./tavily";
@@ -22,6 +24,8 @@ import {
   runWithConcurrency,
   sourcesToText,
 } from "./agents";
+import { runUpsetEngine, UpsetEngineResult } from "./upsetEngine";
+import { getUpsetWeights, saveUpsetPrediction } from "./upsetStore";
 
 export const DISCOVERY_LEAGUES = [
   "Türkiye Süper Lig",
@@ -49,6 +53,7 @@ export interface SurpriseCandidate extends DiscoveredFixture {
   surpriseScoreline: string | null;
   reasons: string[];
   sources: SearchResult[];
+  engine?: UpsetEngineResult;
 }
 
 export interface DiscoveryResult {
@@ -82,7 +87,6 @@ function log(
   onLog({ agentName, agentEmoji, step, content, sources, status, timestamp: new Date().toISOString() });
 }
 
-const SURPRISE_THRESHOLD = 45;
 
 export async function runSurpriseDiscovery(
   leagueInput: string | undefined,
@@ -101,7 +105,7 @@ export async function runSurpriseDiscovery(
     "🧭",
     `Sürpriz keşfi başlatıldı — ${leagues.join(", ")} | ${wLabel} (Bugün: ${today})`,
     "done",
-    `🗓️ Fikstür Tarayıcı → 📣 Sürpriz Radar → 🔍 Sürpriz Puanlama (maç başı) → 🧭 Sıralama`
+    `🗓️ Fikstür Tarayıcı → 📣 Sürpriz Radar → 🧨 Sürpriz Motoru (maç başı: oran + kanıt + öğrenilmiş ağırlık) → 🧭 Sıralama`
   );
 
   // 1) Fikstür + lig geneli sürpriz yorumları (paralel)
@@ -177,50 +181,65 @@ export async function runSurpriseDiscovery(
     fixtures.map((f) => `• ${f.homeTeam} vs ${f.awayTeam} (${f.league}${f.date ? `, ${f.date}` : ""})`).join("\n")
   );
 
-  // 3) Her maç için hızlı sürpriz puanlaması
+  // 3) 🧨 Sürpriz Motoru — her maç için oran + kanıtlı sinyal + öğrenilmiş ağırlıklar
+  const w = await getUpsetWeights();
+  log(
+    onLog,
+    "Sürpriz Motoru",
+    "🧨",
+    `Ağırlık seti: ${w.version === "prior" ? "başlangıç (henüz yeterli doğrulanmış maç yok)" : `${w.version} — kendi sonuçlarından öğrenildi`}`,
+    "done"
+  );
   const scored = await runWithConcurrency(
     fixtures.map((f) => async (): Promise<SurpriseCandidate | null> => {
       const name = `${f.homeTeam} vs ${f.awayTeam}`;
-      log(onLog, "Sürpriz Puanlama Ajanı", "🔍", `${name} sürpriz potansiyeli puanlanıyor...`, "running");
+      log(onLog, "Sürpriz Motoru", "🧨", `${name}: oranlar ve sürpriz sinyalleri toplanıyor...`, "running");
       try {
-        const preview = await searchQuickMatchPreview(f.homeTeam, f.awayTeam);
+        const empty = { results: [] as SearchResult[], answer: undefined as string | undefined };
+        const [preview, odds] = await Promise.all([
+          searchQuickMatchPreview(f.homeTeam, f.awayTeam).catch(() => empty),
+          searchBettingOdds(f.homeTeam, f.awayTeam, f.league).catch(() => empty),
+        ]);
         const leagueTips = perLeague.find((p) => p.league === f.league)?.tips;
-        const j = await analyzeJSON<{
-          surpriseScore?: number;
-          expectedResult?: string;
-          surpriseResult?: string | null;
-          surpriseScoreline?: string | null;
-          reasons?: string[];
-        }>(
-          "Sen sürpriz maçları önceden yakalayan bir futbol analistisin. Kanıtsız sürpriz ilan etmezsin. Favori çok netse puanı düşük tutarsın. Tüm metinler Türkçe, yalnızca geçerli JSON.",
-          `Bugün: ${today}\nMaç: ${f.homeTeam} (Ev) vs ${f.awayTeam} (Dep) — ${f.league} ${f.date}\n\n═══ MAÇ ÖNİZLEME KAYNAKLARI ═══\n${condense(sourcesToText(preview.results, preview.answer), 2600)}\n\n═══ LİG SÜRPRİZ YORUMLARI ═══\n${condense(sourcesToText(leagueTips?.results || [], leagueTips?.answer), 900)}\n\nSürpriz puanı (0-100) ver: 0 = favori çok net, 100 = çok güçlü ters köşe sinyali. Sinyaller: favoride as eksikleri, yorgunluk/rotasyon, underdog'un iç saha gücü veya motivasyonu, xG/form uyumsuzluğu, oran kayması, H2H. Şema:\n{"surpriseScore":number,"expectedResult":string,"surpriseResult":string|null,"surpriseScoreline":string|null,"reasons":string[]}`,
-          { maxTokens: 600, temperature: 0.2 }
-        );
-        const score = Math.round(Math.max(0, Math.min(100, Number(j.surpriseScore) || 0)));
-        const isCand = score >= SURPRISE_THRESHOLD && !!j.surpriseResult;
+        const evidence =
+          `${f.league} ${f.date}\n` +
+          condense(sourcesToText(preview.results, preview.answer), 3200) +
+          `\n\n[LİG SÜRPRİZ YORUMLARI]\n${condense(sourcesToText(leagueTips?.results || [], leagueTips?.answer), 800)}`;
+        const eng = await runUpsetEngine({
+          homeTeam: f.homeTeam,
+          awayTeam: f.awayTeam,
+          evidenceText: evidence,
+          oddsText: condense(sourcesToText(odds.results, odds.answer), 2200),
+          weights: w.weights,
+          weightsVersion: w.version,
+        });
+        await saveUpsetPrediction(eng, { league: f.league, matchDate: f.date, source: "discovery" });
+        const isCand = eng.level === "ORTA" || eng.level === "YÜKSEK";
+        const sLabel = eng.surpriseOutcome === "X" ? "Beraberlik" : `${eng.underdogTeam} kazanır`;
         const cand: SurpriseCandidate = {
           ...f,
-          surpriseScore: score,
+          surpriseScore: Math.round(eng.upset * 100),
           isSurpriseCandidate: isCand,
-          expectedResult: String(j.expectedResult || "—"),
-          surpriseResult: isCand ? String(j.surpriseResult) : null,
-          surpriseScoreline: isCand && j.surpriseScoreline ? String(j.surpriseScoreline) : null,
-          reasons: Array.isArray(j.reasons) ? j.reasons.map(String).slice(0, 4) : [],
-          sources: preview.results.slice(0, 4),
+          expectedResult: `${eng.favoriteTeam} kazanır (%${Math.round((1 - eng.upset) * 100)})`,
+          surpriseResult: isCand ? sLabel : null,
+          surpriseScoreline: null,
+          reasons: eng.contributions.filter((c) => c.effect > 0).slice(0, 4).map((c) => `${c.label}: ${c.why}`),
+          sources: [...preview.results.slice(0, 3), ...odds.results.slice(0, 2)],
+          engine: eng,
         };
         log(
           onLog,
-          "Sürpriz Puanlama Ajanı",
-          "🔍",
-          `${name} - Sürpriz puanı ${score}/100${isCand ? ` ⚡ Sürpriz adayı: ${cand.surpriseResult}` : " (net maç)"}`,
+          "Sürpriz Motoru",
+          "🧨",
+          `${name} — piyasa %${Math.round(eng.marketUpset * 100)} → motor %${Math.round(eng.upset * 100)} | ${eng.level}${isCand ? ` ⚡ ${sLabel}` : ""} | Toto: ${eng.toto.column}`,
           "done",
-          cand.reasons.map((r) => `• ${r}`).join("\n"),
+          eng.headline + (cand.reasons.length ? "\n" + cand.reasons.map((r) => `• ${r}`).join("\n") : ""),
           cand.sources
         );
         return cand;
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
-        log(onLog, "Sürpriz Puanlama Ajanı", "🔍", `${name} - Puanlanamadı: ${msg}`, "error");
+        log(onLog, "Sürpriz Motoru", "🧨", `${name} - Puanlanamadı: ${msg}`, "error");
         return null;
       }
     }),
@@ -229,7 +248,8 @@ export async function runSurpriseDiscovery(
 
   const candidates = scored
     .filter((c): c is SurpriseCandidate => !!c)
-    .sort((a, b) => b.surpriseScore - a.surpriseScore);
+    // Piyasadan en çok sapan (motorun ek sürpriz gördüğü) maçlar üstte
+    .sort((a, b) => (b.engine?.lift ?? 0) - (a.engine?.lift ?? 0) || b.surpriseScore - a.surpriseScore);
 
   const nCand = candidates.filter((c) => c.isSurpriseCandidate).length;
   log(

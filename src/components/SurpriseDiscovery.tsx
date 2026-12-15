@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import AgentDashboard from "@/components/AgentDashboard";
+import UpsetCard from "@/components/UpsetCard";
 import type { AgentLog } from "@/lib/agents";
 import type { DiscoveryResult, DiscoveryWindow } from "@/lib/surpriseDiscovery";
 
@@ -92,8 +93,9 @@ export default function SurpriseDiscovery({
           <h2 className="text-white font-bold text-xl">Sürpriz Maç Keşfi</h2>
         </div>
         <p className="text-slate-400 text-sm mb-5">
-          🗓️ Fikstür Tarayıcı, 📣 Sürpriz Radar ve 🔍 Sürpriz Puanlama ajanları yaklaşan maçları tarar;
-          sürpriz çıkabilecek maçları senin için bulur.
+          🗓️ Fikstür Tarayıcı yaklaşan maçları bulur; 🧨 Sürpriz Motoru her maçta bahis oranlarından piyasanın
+          sürpriz olasılığını hesaplar, kanıtlı sinyallerle düzeltir ve piyasadan en çok sapan maçları üste koyar.
+          Her tahmin kaydedilir, maç oynanınca doğrulanır ve sinyal ağırlıkları sonuçlardan öğrenilir.
         </p>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3 items-end">
           <div>
@@ -182,6 +184,7 @@ export default function SurpriseDiscovery({
                       {c.date ? ` • ${c.date}` : ""}
                     </div>
                   </div>
+                  {!c.engine && (
                   <div className="text-right">
                     <div className="text-xs text-slate-400">Sürpriz Puanı</div>
                     <div
@@ -196,7 +199,14 @@ export default function SurpriseDiscovery({
                       {c.surpriseScore}/100
                     </div>
                   </div>
+                  )}
                 </div>
+                {c.engine ? (
+                  <div className="mt-3">
+                    <UpsetCard e={c.engine} compact />
+                  </div>
+                ) : (
+                  <>
                 <div className="h-1.5 rounded-full bg-white/10 overflow-hidden mt-3">
                   <div
                     className="h-full bg-gradient-to-r from-emerald-500 via-orange-500 to-pink-500"
@@ -216,6 +226,8 @@ export default function SurpriseDiscovery({
                     <div className="text-emerald-300">✅ Sürpriz beklentisi yok — net maç</div>
                   )}
                 </div>
+                  </>
+                )}
                 {c.reasons.length > 0 && (
                   <ul className="mt-2 space-y-0.5">
                     {c.reasons.map((r, i) => (

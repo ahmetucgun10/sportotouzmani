@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { AnalysisData } from "@/app/page";
+import UpsetCard from "@/components/UpsetCard";
 
 interface AnalysisResultProps {
   result: AnalysisData;
@@ -549,6 +550,8 @@ export default function AnalysisResult({
       {view === "prediction" && result.calibratedDecision && (
         <CalibratedCard d={result.calibratedDecision} />
       )}
+
+      {view === "prediction" && result.upsetEngine && <UpsetCard e={result.upsetEngine} />}
 
       {view === "prediction" && result.surpriseVerdict && (
         <SurpriseVerdictCard verdict={result.surpriseVerdict} />
