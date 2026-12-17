@@ -38,3 +38,26 @@ export function getTavilyApiKey(): string | undefined {
   }
   return undefined;
 }
+
+function firstEnv(names: string[]): string | undefined {
+  for (const n of names) {
+    const cleaned = cleanEnvValue(process.env[n]);
+    if (cleaned) return cleaned;
+  }
+  return undefined;
+}
+
+/** The Odds API (https://the-odds-api.com) — gerçek bahis oranları. OPSİYONEL. */
+export function getOddsApiKey(): string | undefined {
+  return firstEnv(["ODDS_API_KEY", "THE_ODDS_API_KEY", "ODDSAPI_KEY"]);
+}
+
+/** API-Football (https://www.api-football.com) — istatistik, puan durumu, sakatlık, H2H. OPSİYONEL. */
+export function getApiFootballKey(): string | undefined {
+  return firstEnv(["API_FOOTBALL_KEY", "APIFOOTBALL_KEY", "API_SPORTS_KEY", "APISPORTS_KEY"]);
+}
+
+/** Final kararı veren Tahmin Komutanı için daha güçlü model (varsayılan gpt-4.1). */
+export function getCommanderModel(): string {
+  return firstEnv(["OPENAI_COMMANDER_MODEL", "COMMANDER_MODEL"]) || "gpt-4.1";
+}

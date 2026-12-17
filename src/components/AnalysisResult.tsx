@@ -21,14 +21,12 @@ function TeamSection({
   analysis: AnalysisData["homeTeamAnalysis"];
   isHome: boolean;
 }) {
-  const [activeTab, setActiveTab] = useState<
-    "xg" | "form" | "injuries" | "tactics" | "star" | "transfers" | "news" | "social" | "comments"
-  >("xg");
+  type TabId = "xg" | "form" | "injuries" | "tactics" | "star" | "transfers" | "news" | "social" | "comments";
 
-  const tabs = [
+  const allTabs = [
     { id: "xg" as const, label: "📈 xG & Metrik" },
-    { id: "form" as const, label: "📊 Form" },
-    { id: "injuries" as const, label: "🏥 Sağlık" },
+    { id: "form" as const, label: "📊 Form & İstatistik" },
+    { id: "injuries" as const, label: "🏥 Kadro & Sakatlık" },
     { id: "tactics" as const, label: "👔 Taktik" },
     { id: "star" as const, label: "⭐ Yıldız" },
     { id: "transfers" as const, label: "🔁 Derinlik" },
@@ -38,7 +36,7 @@ function TeamSection({
   ];
 
   const content = {
-    xg: analysis.xgStats || analysis.recentForm,
+    xg: analysis.xgStats,
     form: analysis.recentForm,
     injuries: analysis.suspensions
       ? `${analysis.injuries}\n\nCEZALI OYUNCULAR:\n${analysis.suspensions}`
@@ -50,6 +48,9 @@ function TeamSection({
     social: analysis.socialBuzz,
     comments: analysis.comments,
   };
+  // v4 kayıtlarında birleştirilmiş ajanlar var — boş sekmeleri gizle (eski kayıtlar tüm sekmeleri gösterir)
+  const tabs = allTabs.filter((t) => content[t.id]);
+  const [activeTab, setActiveTab] = useState<TabId>(tabs[0]?.id ?? "form");
 
   return (
     <div
@@ -140,7 +141,7 @@ function VerificationCommitteeSection({
         <div className="bg-rose-950/20 border border-rose-500/40 rounded-2xl overflow-hidden">
           <div className="px-5 py-4 bg-gradient-to-r from-rose-600/25 to-red-900/20 border-b border-white/10">
             <h3 className="text-white font-bold flex items-center gap-2 text-base">
-              <span className="text-xl">⚖️</span> Şeytanın Avukatı & Tuzak Denetçisi
+              <span className="text-xl">⚖️</span> Risk & Sürpriz Denetçisi
             </h3>
             <p className="text-rose-300/80 text-xs mt-0.5">
               Popüler Takım Yanlılığı Kırıcı, Çelişki Tespiti & Sürpriz Risk Analizi
@@ -158,6 +159,11 @@ function VerificationCommitteeSection({
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         {[
           {
+            emoji: "📡",
+            title: "Doğrulanmış Veri (Oran & İstatistik API)",
+            text: context?.verifiedData,
+          },
+          {
             emoji: "🏟️",
             title: "İç / Dış Saha Split Analizi",
             text: context?.homeAwaySplit,
@@ -169,7 +175,7 @@ function VerificationCommitteeSection({
           },
           {
             emoji: "🧩",
-            title: "Muhtemel 11 & Duran Top Eşleşmesi",
+            title: "Taktik Eşleşme, Muhtemel 11 & Duran Top",
             text: context?.lineupMatchup,
           },
         ]
@@ -204,9 +210,9 @@ function MatchContextSection({
   h2h: string;
 }) {
   const cards = [
-    { emoji: "📉", title: "Keskin Oran & Piyasa Hareketleri", text: context?.odds },
+    { emoji: "📉", title: "Piyasa, Oran Hareketleri & Maç Günü", text: context?.odds },
     { emoji: "⚔️", title: "Tarihsel Karşılaşmalar (H2H)", text: context?.headToHead || h2h },
-    { emoji: "🔥", title: "Motivasyon & Puan İhtiyacı", text: context?.motivation },
+    { emoji: "🔥", title: "Maç Bağlamı: Motivasyon, Yorgunluk & H2H", text: context?.motivation },
     { emoji: "🌦️", title: "Hava Durumu & Saha Zemini", text: context?.weather },
     { emoji: "🟨", title: "Hakem & Disiplin Eğilimi", text: context?.referee },
   ].filter((c) => c.text);
@@ -257,7 +263,7 @@ function PredictionSection({
                 Ensemble Tahmin Komutanı Kararı
               </h3>
               <p className="text-slate-300 text-sm">
-                {homeTeam} vs {awayTeam} — 18 Uzman Ajan + Poisson Modeli + Şeytanın Avukatı Kalibrasyonu
+                {homeTeam} vs {awayTeam} — Ajan Raporları + Dixon-Coles Poisson Modeli + Risk Denetimi
               </p>
             </div>
           </div>
@@ -432,8 +438,8 @@ function LatestAndSurpriseSection({
   awayTeam: string;
 }) {
   const cards = [
-    { emoji: "🛰️", title: `${homeTeam} — Son 48 Saat`, text: context?.latestHome },
-    { emoji: "🛰️", title: `${awayTeam} — Son 48 Saat`, text: context?.latestAway },
+    { emoji: "🛰️", title: `${homeTeam} — Son Gelişmeler`, text: context?.latestHome },
+    { emoji: "🛰️", title: `${awayTeam} — Son Gelişmeler`, text: context?.latestAway },
     { emoji: "📡", title: "Maç Günü Nabzı", text: context?.matchDayPulse },
     { emoji: "⚡", title: "Sürpriz Avcısı Raporu", text: context?.surpriseHunter },
   ].filter((c) => c.text);

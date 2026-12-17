@@ -20,6 +20,17 @@ export function getOpenAIClient(): OpenAI {
   return openaiClient;
 }
 
+/** o-serisi ve gpt-5 ailesi max_tokens/temperature yerine max_completion_tokens kullanır. */
+export function isReasoningModel(model: string): boolean {
+  return /^(o\d|gpt-5)/i.test(model);
+}
+
+function tokenParams(model: string, maxTokens: number, temperature: number) {
+  return isReasoningModel(model)
+    ? { max_completion_tokens: maxTokens * 4 }
+    : { max_tokens: maxTokens, temperature };
+}
+
 export interface AnalyzeOptions {
   model?: string;
   maxTokens?: number;
@@ -46,8 +57,7 @@ export async function analyzeWithAI(
         { role: "system", content: systemPrompt },
         { role: "user", content: userContent },
       ],
-      temperature,
-      max_tokens: maxTokens,
+      ...tokenParams(model, maxTokens, temperature),
     });
 
     const choice = response.choices[0];
@@ -80,14 +90,14 @@ export async function analyzeJSON<T>(
   options: AnalyzeOptions = {}
 ): Promise<T> {
   const client = getOpenAIClient();
+  const model = options.model ?? "gpt-4o-mini";
   const response = await client.chat.completions.create({
-    model: options.model ?? "gpt-4o-mini",
+    model,
     messages: [
       { role: "system", content: systemPrompt },
       { role: "user", content: userContent },
     ],
-    temperature: options.temperature ?? 0.2,
-    max_tokens: options.maxTokens ?? 1200,
+    ...tokenParams(model, options.maxTokens ?? 1200, options.temperature ?? 0.2),
     response_format: { type: "json_object" },
   });
   const text = response.choices[0]?.message?.content?.trim();
