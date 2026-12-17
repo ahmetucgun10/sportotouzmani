@@ -131,10 +131,15 @@ export async function runUpsetEngine(params: {
   oddsText: string;
   weights?: Weights;
   weightsVersion?: string;
-}): Promise<UpsetEngineResult> {
+  /** Doğrulanmış oranlar (The Odds API) — verilirse metinden çıkarılan oranların yerine kullanılır. */
+  verifiedOdds?: DecimalOdds | null;
+  /** Lig taban oranı (0–1) — oran da tahmin de yoksa son çare. */
+  base?: Triple | null;
+}): Promise<UpsetEngineResult & { estimate: Triple | null }> {
   const { homeTeam, awayTeam } = params;
   const inp = await extractUpsetInputs(homeTeam, awayTeam, params.evidenceText, params.oddsText);
-  const c = computeUpset({ odds: inp.odds, estimate: inp.estimate, signals: inp.signals, weights: params.weights });
+  const odds = params.verifiedOdds ?? inp.odds;
+  const c = computeUpset({ odds, estimate: inp.estimate, signals: inp.signals, weights: params.weights, base: params.base ?? undefined });
   const favoriteTeam = c.favorite === "home" ? homeTeam : awayTeam;
   const underdogTeam = c.favorite === "home" ? awayTeam : homeTeam;
   const pct = (n: number) => `%${Math.round(n * 100)}`;
@@ -151,7 +156,8 @@ export async function runUpsetEngine(params: {
     awayTeam,
     favoriteTeam,
     underdogTeam,
-    odds: inp.odds,
+    odds,
+    estimate: inp.estimate,
     features: toFeatures(inp.signals, c.favorite),
     signals: inp.signals,
     weightsVersion: params.weightsVersion || "prior",

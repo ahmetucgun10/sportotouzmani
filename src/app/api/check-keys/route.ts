@@ -1,4 +1,4 @@
-import { getOpenAIApiKey, getTavilyApiKey } from "@/lib/env";
+import { getOpenAIApiKey, getTavilyApiKey, getOddsApiKey, getApiFootballKey, getCommanderModel } from "@/lib/env";
 
 export const dynamic = "force-dynamic";
 
@@ -13,6 +13,9 @@ export async function GET() {
     openai,
     tavily,
     database,
+    oddsApi: !!getOddsApiKey(),
+    apiFootball: !!getApiFootballKey(),
+    commanderModel: getCommanderModel(),
     setupComplete: openai && tavily,
   });
 }

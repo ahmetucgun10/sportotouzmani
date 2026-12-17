@@ -1,51 +1,31 @@
 # ⚽ SportAgent AI — Çoklu Ajan Spor Analiz Platformu
 
-Yapay zeka destekli **6 uzman ajandan** oluşan bir ajan ordusu; internet genelinde araştırma
-yaparak sakatlıkları, cezaları, form durumunu, güncel haberleri ve tarihsel karşılaşmaları analiz
-eder ve **hangi takımın kazanabileceğine dair kapsamlı bir tahmin** üretir.
+Yapay zeka destekli **12 ajanlık** bir hat; gerçek bahis oranlarını ve lig istatistiklerini API'lerden çeker,
+interneti tarar, **Dixon-Coles Poisson modeliyle kodla olasılık hesaplar** ve kalibre edilmiş bir tahmin üretir.
 
-> 🌐 **Tam kurulum (canlı) modunda çalışır.** Ajan ordusu gerçek internet araştırması yapar ve AI
-> ile analiz üretir. Bunun için `OPENAI_API_KEY` ve `TAVILY_API_KEY` anahtarları **zorunludur**.
+> 🌐 `OPENAI_API_KEY` ve `TAVILY_API_KEY` **zorunludur**. `ODDS_API_KEY` ve `API_FOOTBALL_KEY` opsiyoneldir
+> ama isabeti belirgin şekilde artırır (yoksa oranlar ve istatistikler web metninden okunur).
 
 ---
 
-## 🤖 Ajan Ordusu (18 Uzman Ajan — 3 Katmanlı Doğruluk Motoru)
+## 🤖 Ajan Hattı (v4 — Veri Motoru)
 
-**1. Katman — Takım & İleri İstatistik Ajanları** (her iki takım için ayrı çalışır):
+| Aşama | Ajan | Görevi |
+|-------|------|--------|
+| 0 | 📡 Veri Merkezi (kod) | The Odds API'den 1X2 + 2.5 Alt/Üst oranları (Pinnacle ya da büro medyanı); API-Football'dan puan durumu, iç/dış saha gol ortalamaları, form, H2H, resmi eksik listesi, hakem |
+| 1 | 🏥 Kadro & Sakatlık (x2) | Eksikler (ilk 11 mi?), kilit oyuncu formu, muhtemel 11, kadro derinliği |
+| 1 | 📊 Form & İstatistik (x2) | Son form + rakip zorluğu, iç/dış saha karnesi, xG / şans, performans notu |
+| 1 | 📰 Haber & Nabız (x2) | Son 5 günün gelişmeleri, teknik heyet/yönetim, taraftar psikolojisi |
+| 1 | 🧩 Taktik Eşleşme | Sistemler, kritik eşleşmeler, duran toplar, hakem |
+| 1 | 🧭 Maç Bağlamı | Motivasyon, fikstür yorgunluğu/rotasyon, H2H, hava, lig taban oranı |
+| 1 | 📉 Piyasa & Maç Günü | Oranlar ve oran hareketleri, açıklanan kadrolar, son dakika |
+| 2 | 🧨 Sürpriz Motoru | Piyasa sürpriz olasılığı + kanıtlı sinyaller, doğrulanmış sonuçlardan öğrenen ağırlıklar |
+| 2 | ⚖️ Risk & Sürpriz Denetçisi | Favori tuzağı, sürpriz senaryosu, veri çelişkileri (eski Şeytanın Avukatı + Sürpriz Avcısı) |
+| 3 | 📐 Kantitatif Model (kod) | λ = piyasa oranlarından ters çözüm (%60) + iç/dış saha hücum/savunma gücü (%40), kanıtlı eksik/yorgunluk düzeltmesi, Dixon-Coles skor matrisi → 1X2, Ü/A, KG, olası skorlar, value |
+| 4 | 🎯 Tahmin Komutanı | Güçlü model (`OPENAI_COMMANDER_MODEL`, varsayılan `gpt-4.1`; hata olursa `gpt-4o-mini`). Modeli çapa alır, ancak somut yeni kanıtla sapar |
+| 5 | ✅ Karar & Kalibrasyon (kod) | Model + Komutan + taban oran harmanı, ölçülebilir tahmin, sürpriz kararı |
 
-| Ajan | Görevi |
-|------|--------|
-| 📈 xG & İleri İstatistik Ajanı | Beklenen gol (xG/xGA), şut kalitesi ve şans faktörü |
-| 🏥 Sakatlık & Ceza Ajanı | As kadro eksikleri ve 10 üzerinden etki skoru |
-| 📊 Form Analiz Ajanı | Son 5 maç formu ve oynanan rakiplerin zorluk derecesi |
-| 👔 Teknik Direktör & Taktik Ajanı | Diziliş, pres şiddeti ve oyun planı |
-| ⭐ Yıldız Oyuncu Ajanı | Skorer ve kilit oyuncuların güncel formu |
-| 🔁 Transfer & Kadro Derinliği Ajanı | Yedek kulübesi hamle gücü ve kadro kalitesi |
-| 📰 Güncel Haberler Ajanı | Son dakika kamp ve kulüp gelişmeleri |
-| 📱 Sosyal Medya & Baskı Ajanı | Taraftar desteği / stres baskısı analizi |
-| 💬 Uzman Yorum Ajanı | Güçlü/zayıf yönler + objektif performans notu |
-
-**2. Katman — Maç Dinamikleri & Keskin Piyasa Ajanları:**
-
-| Ajan | Görevi |
-|------|--------|
-| 🏟️ İç / Dış Saha Split Uzmanı | Ev sahibinin iç saha vs deplasmanın dış saha karnesi |
-| ⏱️ Fikstür Yorgunluğu & Rotasyon Ajanı | Dinlenme günleri, kupa/Avrupa yorgunluğu ve rotasyon riski |
-| 🧩 Muhtemel 11 & Duran Top Ajanı | Beklenen 11'ler, mevki eşleşmeleri ve korner/frikik zaafları |
-| 📉 Keskin Oran & Piyasa Hareketleri Ajanı | İma edilen olasılıklar, oran düşüşleri ve tuzak oran sinyali |
-| 🔥 Motivasyon & Hedef Ajanı | Şampiyonluk/Avrupa/küme düşme puan ihtiyacı |
-| ⚔️ Tarihsel H2H Ajanı | Yakın dönem karşılaşma ve gol paternleri |
-| 🌦️ Hava Durumu & Saha Zemin Ajanı | Yağış, rüzgar ve zemin koşulları etkisi |
-| 🟨 Hakem & Disiplin Ajanı | Hakemin kart/penaltı ortalaması ve tempo etkisi |
-
-**3. Katman — Çapraz Doğrulama & Olasılık Kalibrasyon Komitesi:**
-
-| Ajan | Görevi |
-|------|--------|
-| 🤖 Orkestrasyon Ajanı | Tüm 3 katmanı ve eşzamanlılık kuyruğunu yönetir |
-| 📐 Kantitatif & Poisson Model Ajanı | Beklenen gol (λ) ve %1 / %X / %2 olasılık dağılımını hesaplar |
-| ⚖️ Şeytanın Avukatı & Tuzak Denetçisi | Popüler takım yanlılığını kırar, sürpriz/tuzak riskini denetler |
-| 🎯 Tahmin Komutanı (Ensemble) | Tüm verileri ağırlıklı sentezleyip kalibre edilmiş final tahmini üretir |
+Analiz başına yaklaşık **10 web araması + 13 yapay zeka çağrısı** (v3: ~31 arama + ~37 çağrı).
 
 ---
 
@@ -58,6 +38,9 @@ eder ve **hangi takımın kazanabileceğine dair kapsamlı bir tahmin** üretir.
    |----------|----------|-------------|
    | `OPENAI_API_KEY` | AI analizleri için | ✅ Zorunlu |
    | `TAVILY_API_KEY` | Gerçek internet araştırması için | ✅ Zorunlu |
+   | `ODDS_API_KEY` | Gerçek bahis oranları (The Odds API) | ⭐ Önerilir |
+   | `API_FOOTBALL_KEY` | Puan durumu, iç/dış saha istatistikleri, sakatlık (API-Football) | ⭐ Önerilir |
+   | `OPENAI_COMMANDER_MODEL` | Tahmin Komutanı modeli (varsayılan `gpt-4.1`) | ⬜ Opsiyonel |
    | `DATABASE_URL` | Analiz geçmişini kaydetmek için (Neon/Supabase) | ⬜ Opsiyonel |
 3. Değişkenlerden sonra **Deployments → Redeploy** ile yeniden yayınlayın.
 
@@ -75,6 +58,8 @@ Notlar:
 |--------|------|-----------|
 | OpenAI | https://platform.openai.com/api-keys | Kullandıkça öde |
 | Tavily | https://app.tavily.com | ✅ Ücretsiz katman |
+| The Odds API | https://the-odds-api.com | ✅ Ayda 500 kredi (analiz başına 2) |
+| API-Football | https://dashboard.api-football.com | ✅ Günde 100 istek (analiz başına ~8; ücretsiz planda güncel sezon kısıtlı olabilir) |
 | Neon (PostgreSQL) | https://neon.tech | ✅ Ücretsiz |
 | Supabase (PostgreSQL) | https://supabase.com | ✅ Ücretsiz |
 
