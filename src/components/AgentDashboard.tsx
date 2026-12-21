@@ -11,6 +11,16 @@ interface AgentDashboardProps {
 }
 
 const AGENT_COLORS: Record<string, string> = {
+  "Veri Merkezi Ajanı": "from-emerald-500 to-teal-500",
+  "Kadro & Sakatlık Ajanı": "from-red-600 to-orange-600",
+  "Form & İstatistik Ajanı": "from-green-600 to-cyan-600",
+  "Haber & Nabız Ajanı": "from-yellow-600 to-pink-600",
+  "Taktik Eşleşme Ajanı": "from-lime-600 to-emerald-600",
+  "Maç Bağlamı Ajanı": "from-orange-500 to-red-500",
+  "Piyasa & Maç Günü Ajanı": "from-emerald-600 to-green-600",
+  "Risk & Sürpriz Denetçisi": "from-rose-600 to-red-700",
+  "Kantitatif Model Ajanı": "from-fuchsia-600 to-purple-600",
+  "Karar & Kalibrasyon Ajanı": "from-sky-500 to-indigo-600",
   "Orkestrasyon Ajanı": "from-blue-600 to-cyan-600",
   "Sakatlık & Ceza Ajanı": "from-red-600 to-orange-600",
   "Form Analiz Ajanı": "from-green-600 to-emerald-600",
@@ -43,6 +53,16 @@ const AGENT_COLORS: Record<string, string> = {
 };
 
 const AGENT_BG: Record<string, string> = {
+  "Veri Merkezi Ajanı": "bg-emerald-950/40 border-emerald-500/30",
+  "Kadro & Sakatlık Ajanı": "bg-red-950/40 border-red-500/30",
+  "Form & İstatistik Ajanı": "bg-green-950/40 border-green-500/30",
+  "Haber & Nabız Ajanı": "bg-yellow-950/40 border-yellow-500/30",
+  "Taktik Eşleşme Ajanı": "bg-emerald-950/40 border-emerald-500/30",
+  "Maç Bağlamı Ajanı": "bg-orange-950/40 border-orange-500/30",
+  "Piyasa & Maç Günü Ajanı": "bg-emerald-950/40 border-emerald-500/30",
+  "Risk & Sürpriz Denetçisi": "bg-rose-950/50 border-rose-500/40",
+  "Kantitatif Model Ajanı": "bg-fuchsia-950/50 border-fuchsia-500/40",
+  "Karar & Kalibrasyon Ajanı": "bg-sky-950/40 border-sky-500/30",
   "Orkestrasyon Ajanı": "bg-blue-950/40 border-blue-500/30",
   "Sakatlık & Ceza Ajanı": "bg-red-950/40 border-red-500/30",
   "Form Analiz Ajanı": "bg-green-950/40 border-green-500/30",

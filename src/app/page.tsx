@@ -41,6 +41,7 @@ export interface MatchContextData {
   latestAway?: string;
   matchDayPulse?: string;
   surpriseHunter?: string;
+  verifiedData?: string;
 }
 
 export interface AnalysisData {
@@ -69,6 +70,9 @@ export default function HomePage() {
   const [apiKeys, setApiKeys] = useState<{
     openai: boolean;
     tavily: boolean;
+    oddsApi?: boolean;
+    apiFootball?: boolean;
+    commanderModel?: string;
     setupComplete?: boolean;
   } | null>(null);
 
@@ -223,7 +227,7 @@ export default function HomePage() {
             {!isAnalyzing && !analysisResult && logs.length === 0 && (
               <div className="text-center py-8">
                 <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-indigo-600/20 border border-indigo-500/30 text-indigo-400 text-sm mb-4">
-                  <span className="animate-pulse">●</span> 18 Uzman Ajan • 3 Katmanlı Doğruluk Motoru
+                  <span className="animate-pulse">●</span> 12 Ajan • Gerçek Veri + Poisson Modeli
                 </div>
                 <h2 className="text-4xl font-bold text-white mb-3">
                   Yüksek İsabetli{" "}
@@ -232,9 +236,9 @@ export default function HomePage() {
                   </span>
                 </h2>
                 <p className="text-slate-400 text-lg max-w-3xl mx-auto">
-                  Saha ajanları, <strong>xG istatistikleri</strong>, <strong>iç/dış saha split</strong>,{" "}
-                  <strong>fikstür yorgunluğu</strong>, <strong>Poisson olasılık modeli</strong> ve{" "}
-                  <strong>Şeytanın Avukatı</strong> çapraz doğrulamasıyla yanılma payını minimuma indirir.
+                  <strong>Gerçek bahis oranları</strong>, <strong>iç/dış saha istatistikleri</strong>,{" "}
+                  kodla hesaplanan <strong>Dixon-Coles Poisson modeli</strong> ve{" "}
+                  <strong>risk denetimi</strong> ile kalibre edilmiş tahmin.
                 </p>
 
                 {/* API Key Status */}
@@ -279,32 +283,18 @@ export default function HomePage() {
           {/* Agent Cards */}
                 <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3 mt-8 max-w-6xl mx-auto">
                   {[
-                    { emoji: "📈", name: "xG & Metrik", desc: "Gol Beklentisi" },
-                    { emoji: "🏟️", name: "İç/Dış Split", desc: "Saha Karnesi" },
-                    { emoji: "⏱️", name: "Yorgunluk", desc: "Fikstür & Rotasyon" },
-                    { emoji: "🧩", name: "Muhtemel 11", desc: "Duran Top & Eşleşme" },
-                    { emoji: "📉", name: "Keskin Oran", desc: "Piyasa Hareketi" },
-                    { emoji: "🏥", name: "Sakatlık", desc: "As Kadro Etkisi" },
-                    { emoji: "📊", name: "Form", desc: "Rakip Zorluğu" },
-                    { emoji: "👔", name: "Taktik", desc: "Diziliş & Sistem" },
-                    { emoji: "⭐", name: "Yıldızlar", desc: "Skorer Formu" },
-                    { emoji: "🔁", name: "Derinlik", desc: "Hamle Gücü" },
-                    { emoji: "📰", name: "Son Dakika", desc: "Kamp Haberleri" },
-                    { emoji: "📱", name: "Psikoloji", desc: "Baskı & Nabız" },
-                    { emoji: "🔥", name: "Motivasyon", desc: "Puan İhtiyacı" },
-                    { emoji: "⚔️", name: "H2H", desc: "Yakın Tarih" },
-                    { emoji: "🟨", name: "Hakem/Zemin", desc: "Kart & Hava" },
-                    { emoji: "📐", name: "Poisson Model", desc: "Matematiksel % Olasılık" },
-                    { emoji: "⚖️", name: "Şeytanın Avukatı", desc: "Tuzak & Yanılgı Denetçisi" },
-                    { emoji: "🎯", name: "Ensemble Komutan", desc: "Kalibre Final Karar" },
-                    { emoji: "🛰️", name: "Canlı Gelişme", desc: "Son 48 Saat Takibi" },
-                    { emoji: "📡", name: "Maç Günü Nabzı", desc: "Kadro & Oran Kayması" },
-                    { emoji: "⚡", name: "Sürpriz Avcısı", desc: "Ters Köşe Sinyalleri" },
-                    { emoji: "🎲", name: "Sürpriz Karar", desc: "Sürpriz Var mı / Net mi" },
-                    { emoji: "🧮", name: "Lig Taban Oranı", desc: "1/X/2 Dağılımı & Tablo" },
-                    { emoji: "⚖️", name: "Piyasa Uzlaşı", desc: "Model + Piyasa Kalibrasyonu" },
-                    { emoji: "🗂️", name: "Geçmiş Sicil", desc: "Kendi Hatalarından Öğrenir" },
-                    { emoji: "✅", name: "Sonuç Doğrulama", desc: "Maç Sonrası İsabet Takibi" },
+                    { emoji: "📡", name: "Veri Merkezi", desc: "Gerçek Oran & İstatistik API" },
+                    { emoji: "🏥", name: "Kadro & Sakatlık", desc: "Eksikler, Muhtemel 11" },
+                    { emoji: "📊", name: "Form & İstatistik", desc: "Form, xG, İç/Dış Saha" },
+                    { emoji: "📰", name: "Haber & Nabız", desc: "Son Gelişmeler & Psikoloji" },
+                    { emoji: "🧩", name: "Taktik Eşleşme", desc: "Sistem, Duran Top, Hakem" },
+                    { emoji: "🧭", name: "Maç Bağlamı", desc: "Motivasyon, Yorgunluk, H2H" },
+                    { emoji: "📉", name: "Piyasa & Maç Günü", desc: "Oran Hareketi & Kadro" },
+                    { emoji: "🧨", name: "Sürpriz Motoru", desc: "Öğrenen Sayısal Model" },
+                    { emoji: "⚖️", name: "Risk Denetçisi", desc: "Tuzak & Sürpriz Senaryosu" },
+                    { emoji: "📐", name: "Poisson Modeli", desc: "Dixon-Coles, Kodla Hesap" },
+                    { emoji: "🎯", name: "Tahmin Komutanı", desc: "Güçlü Model, Final Karar" },
+                    { emoji: "✅", name: "Karar & Kalibrasyon", desc: "Model + Piyasa + Sürpriz" },
                   ].map((agent) => (
                     <div
                       key={agent.name}
@@ -375,12 +365,17 @@ export default function HomePage() {
                     Canlı Mod Aktif — Tam Kurulum Tamamlandı
                   </div>
                   <p className="text-slate-400 text-sm leading-relaxed">
-                    <strong className="text-green-300">18 uzman ajan (3 katmanlı doğruluk motoru)</strong>{" "}
-                    gerçek zamanlı internet araştırması yapıyor; <strong>xG</strong>,{" "}
-                    <strong>iç/dış saha split</strong>, <strong>fikstür yorgunluğu</strong>,{" "}
-                    <strong>muhtemel 11</strong>, <strong>keskin oranlar</strong>,{" "}
-                    <strong>Poisson Olasılık Modeli</strong> ve <strong>Şeytanın Avukatı</strong>{" "}
-                    denetimiyle kalibre edilmiş en yüksek isabetli tahmini üretiyor.
+                    <strong className="text-green-300">12 ajan (v4 Veri Motoru)</strong> gerçek zamanlı
+                    araştırma yapıyor ve kodla hesaplanan <strong>Dixon-Coles Poisson modeli</strong>{" "}
+                    ile kalibre edilmiş tahmin üretiyor. Gerçek oranlar:{" "}
+                    <strong className={apiKeys.oddsApi ? "text-green-300" : "text-amber-300"}>
+                      {apiKeys.oddsApi ? "açık" : "kapalı (ODDS_API_KEY ekleyin)"}
+                    </strong>{" "}
+                    · İstatistik API:{" "}
+                    <strong className={apiKeys.apiFootball ? "text-green-300" : "text-amber-300"}>
+                      {apiKeys.apiFootball ? "açık" : "kapalı (API_FOOTBALL_KEY ekleyin)"}
+                    </strong>
+                    {apiKeys.commanderModel ? ` · Komutan modeli: ${apiKeys.commanderModel}` : ""}.
                   </p>
                 </div>
               </div>
