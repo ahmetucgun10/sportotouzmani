@@ -254,7 +254,7 @@ async function runDataHub(
       ? fetchMarketOdds(homeTeam, awayTeam, league, matchDate).catch((e) => (errors.push(`Oranlar: ${e instanceof Error ? e.message : e}`), null))
       : Promise.resolve(null),
     hasStats
-      ? fetchStructuredMatchData(homeTeam, awayTeam).catch((e) => (errors.push(`İstatistik: ${e instanceof Error ? e.message : e}`), null))
+      ? fetchStructuredMatchData(homeTeam, awayTeam, matchDate).catch((e) => (errors.push(`İstatistik: ${e instanceof Error ? e.message : e}`), null))
       : Promise.resolve(null),
   ]);
   if (hasOdds && !odds && !errors.some((e) => e.startsWith("Oranlar"))) errors.push("Oranlar: bu maç The Odds API'de bulunamadı");

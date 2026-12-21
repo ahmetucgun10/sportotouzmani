@@ -112,7 +112,8 @@ const FINISHED = new Set(["FT", "AET", "PEN"]);
 
 export async function fetchStructuredMatchData(
   homeTeam: string,
-  awayTeam: string
+  awayTeam: string,
+  matchDate?: string
 ): Promise<StructuredMatchData | null> {
   if (!getApiFootballKey()) return null;
   const [h, a] = await Promise.all([findTeam(homeTeam), findTeam(awayTeam)]);
@@ -124,8 +125,15 @@ export async function fetchStructuredMatchData(
     call<ApiFixture>("/fixtures", { team: h.id, last: 6 }),
     call<ApiFixture>("/fixtures", { team: a.id, last: 6 }),
   ]);
-  const fixture =
-    nextH.find((f) => [f.teams.home.id, f.teams.away.id].includes(a.id)) ?? null;
+  // İki takımın yaklaşan maçı; tarih verildiyse yalnızca ±3 gün içindeki (en yakın) maç kabul edilir —
+  // aksi halde başka tarihteki karşılaşmanın hakemi/eksikleri bu analize karışır.
+  const target = matchDate ? Date.parse(matchDate) : NaN;
+  const pairFixtures = nextH
+    .filter((f) => [f.teams.home.id, f.teams.away.id].includes(a.id))
+    .map((f) => ({ f, days: isNaN(target) ? 0 : Math.abs(Date.parse(f.fixture.date) - target) / 86_400_000 }))
+    .filter((x) => x.days <= 3)
+    .sort((x, y) => x.days - y.days);
+  const fixture = pairFixtures[0]?.f ?? null;
   // Lig: eşleşmenin ligi; yoksa ev sahibinin en son oynadığı lig maçı
   const leagueSrc = fixture ?? lastH.find((f) => !/cup|kupa|friendl/i.test(f.league.name)) ?? lastH[0] ?? nextH[0];
   if (!leagueSrc) throw new Error("Lig/sezon belirlenemedi");

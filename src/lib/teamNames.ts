@@ -5,7 +5,7 @@
 
 const STOP_WORDS = new Set([
   "fc", "sk", "as", "ac", "cf", "sc", "afc", "jk", "fk", "spor", "kulubu", "club", "calcio",
-  "the", "de", "a.s", "a.ş", "1907", "1905", "1903", "united", "utd",
+  "the", "de", "a.s", "a.ş", "1907", "1905", "1903",
 ]);
 
 /** "Fenerbahçe SK" → "fenerbahce" ; "Başakşehir FK" → "basaksehir" */
@@ -30,7 +30,7 @@ const ALIASES: Record<string, string[]> = {
   "trabzonspor": ["trabzonspor", "trabzon"],
   "basaksehir": ["istanbul basaksehir", "basaksehir"],
   "manchester city": ["man city"],
-  "manchester": ["man united", "man city"],
+  "manchester united": ["man united", "man utd", "manchester utd"],
   "bayern": ["bayern munich", "bayern munchen"],
   "inter": ["inter milan", "internazionale"],
   "psg": ["paris saint germain", "paris sg"],

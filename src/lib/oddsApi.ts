@@ -147,10 +147,8 @@ export function findEvent(events: OddsEvent[], homeTeam: string, awayTeam: strin
     const isSwap = swapped > straight;
     let score = Math.max(straight, swapped);
     if (score < TEAM_MATCH_THRESHOLD) continue;
-    if (!isNaN(target)) {
-      const days = Math.abs(Date.parse(ev.commence_time) - target) / 86_400_000;
-      if (days > 3) score -= 0.3;
-    }
+    // Tarih verildiyse 3 günden uzak karşılaşmalar (aynı takımların başka maçı) kesinlikle elenir
+    if (!isNaN(target) && Math.abs(Date.parse(ev.commence_time) - target) / 86_400_000 > 3) continue;
     if (!best || score > best.score) best = { ev, score, swapped: isSwap };
   }
   return best && best.score >= TEAM_MATCH_THRESHOLD ? best : null;
