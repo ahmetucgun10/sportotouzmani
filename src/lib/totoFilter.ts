@@ -164,10 +164,12 @@ export function generateColumns(matches: MatchInput[], rules: FilterRules = {}, 
 
   const probPct = matches.map((m) => (m.prob ? normalize(m.prob).map((x) => Math.round(x * 100)) : [0, 0, 0]));
   const playPct = matches.map((m) => (m.playRate ? normalize(m.playRate).map((x) => Math.round(x * 100)) : [0, 0, 0]));
-  const isSurprise = matches.map((m, i) => {
+  // Sürpriz: yuvarlanmamış olasılıkla, en olası işaretten küçük olan her işaret (yuvarlama eşitlik yaratmasın).
+  const isSurprise = matches.map((m) => {
     if (!m.prob) return [0, 0, 0];
-    const best = Math.max(...probPct[i]);
-    return probPct[i].map((p) => (p < best ? 1 : 0));
+    const raw = normalize(m.prob);
+    const best = Math.max(...raw);
+    return raw.map((p) => (best - p > 1e-9 ? 1 : 0));
   });
 
   // Kalan maçların (i..n-1) seçili işaretler içinde alabileceği en küçük/en büyük değer

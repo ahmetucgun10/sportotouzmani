@@ -173,6 +173,12 @@ export default function TotoFilterPanel() {
         if (gr.length) rules.groups = gr;
 
         const gen = generateColumns(matches, rules, { maxColumns: 100_000 });
+        if (gen.truncated && guarantee !== 15) {
+          // Kesilmiş bir kümede garanti, üretilmeyen kolonları kapsamaz; yanıltıcı sonuç gösterme.
+          throw new Error(
+            `Filtreden 100.000'den fazla kolon geçti. ${guarantee} garanti tüm kolonları kapsayamaz; önce filtreleri daraltın.`
+          );
+        }
         const reduced = guarantee === 15 ? gen.columns : reduceColumns(gen.columns, guarantee).columns;
         const stats = hasProb && reduced.length ? hitStats(matches, reduced) : null;
         setResult({

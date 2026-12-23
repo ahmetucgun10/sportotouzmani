@@ -132,3 +132,13 @@ test("tüm işaretler açık iken 3^15 kolonun sayısı doğru (budama ile hızl
   assert.equal(r.total, 3 ** 15);
   assert.equal(r.columns.length, 1);
 });
+
+test("sürpriz sayımı yuvarlamada eşitlenen olasılıkları ayırır", () => {
+  // 0.334 ve 0.333 ikisi de %33'e yuvarlanır; en olası olmayan işaretler yine sürpriz sayılmalı.
+  const prob = { "1": 0.334, X: 0.333, "2": 0.333 };
+  const ms = withProb(make(["1X2", ...new Array(14).fill("1")]), prob);
+  const r = generateColumns(ms, { surprises: { min: 1 } });
+  // 1. maçta X ya da 2 seçilen 2 kolon kalmalı (diğer maçlardaki "1" en olası işaret).
+  assert.equal(r.columns.length, 2);
+  for (const c of r.columns) assert.notEqual(columnToString(c)[0], "1");
+});
