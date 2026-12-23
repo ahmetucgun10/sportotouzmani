@@ -49,6 +49,23 @@ eder ve **hangi takımın kazanabileceğine dair kapsamlı bir tahmin** üretir.
 
 ---
 
+## 🎛️ Spor Toto Kolon Filtresi (v3.1)
+
+"Kolon Filtresi" sekmesi 15 maçlık kuponu daraltır. Motor `src/lib/totoFilter.ts` dosyasındadır, tarayıcıda çalışır ve API anahtarı gerektirmez.
+
+* **İşaretler:** her maç için 1 / X / 2 seçimi.
+* **Filtreler:** işaret sayısı, aynı işaretin arka arkaya en fazla kaç kez geleceği, senaryo grupları
+  (ör. "3, 7 ve 11. maçlardan en az ikisi 1"), model puanı, sürpriz sayısı ve oynanma puanı.
+  Kurala uyması imkânsız dallar üretilmeden budanır.
+* **Garantili azaltma:** 14 / 13 / 12 garanti. Gerçek sonuç filtreden geçen kolonların içindeyse
+  seçilen kolonlardan biri en az o kadar tutar (açgözlü küme örtüsü, garanti testte doğrulanır).
+* **İsabet olasılığı:** maç olasılıkları girilirse 15 tutma olasılığı kesin, 12-14 tutma olasılığı simülasyonla hesaplanır.
+* **Çıktı:** kolonları kopyala ya da `.txt` olarak indir.
+
+Testler: `npm run test:toto` (Node 22+).
+
+---
+
 ## 🚀 Vercel'e Deploy
 
 1. **Vercel'de projeyi GitHub deposundan içe aktarın** (Add New → Project → `sportotouzmani`).

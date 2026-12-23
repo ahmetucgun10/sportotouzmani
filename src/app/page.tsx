@@ -7,6 +7,7 @@ import AnalysisResult from "@/components/AnalysisResult";
 import HistoryPanel from "@/components/HistoryPanel";
 import SurpriseDiscovery from "@/components/SurpriseDiscovery";
 import AccuracyPanel from "@/components/AccuracyPanel";
+import TotoFilterPanel from "@/components/TotoFilterPanel";
 import type { UpsetEngineResult } from "@/lib/upsetEngine";
 import { AgentLog, SurpriseVerdict, CalibratedDecision } from "@/lib/agents";
 import { APP_VERSION, APP_VERSION_NAME } from "@/lib/version";
@@ -64,7 +65,7 @@ export default function HomePage() {
     awayTeam: string;
     league?: string;
   } | null>(null);
-  const [activeTab, setActiveTab] = useState<"analyze" | "discover" | "accuracy" | "history">("analyze");
+  const [activeTab, setActiveTab] = useState<"analyze" | "discover" | "toto" | "accuracy" | "history">("analyze");
   const [error, setError] = useState<string | null>(null);
   const [apiKeys, setApiKeys] = useState<{
     openai: boolean;
@@ -181,6 +182,16 @@ export default function HomePage() {
               ⚡ Sürpriz Keşfi
             </button>
             <button
+              onClick={() => setActiveTab("toto")}
+              className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${
+                activeTab === "toto"
+                  ? "bg-purple-600 text-white shadow-lg"
+                  : "text-slate-400 hover:text-white hover:bg-white/10"
+              }`}
+            >
+              🎛️ Kolon Filtresi
+            </button>
+            <button
               onClick={() => setActiveTab("accuracy")}
               className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${
                 activeTab === "accuracy"
@@ -207,6 +218,8 @@ export default function HomePage() {
       <main className="max-w-7xl mx-auto px-4 py-6">
         {activeTab === "history" ? (
           <HistoryPanel />
+        ) : activeTab === "toto" ? (
+          <TotoFilterPanel />
         ) : activeTab === "accuracy" ? (
           <AccuracyPanel />
         ) : activeTab === "discover" ? (
